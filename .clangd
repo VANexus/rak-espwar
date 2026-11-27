@@ -1,0 +1,9 @@
+CompileFlags:
+  CompilationDatabase: build
+  Remove:
+    - -fstrict-volatile-bitfields
+    - -fno-tree-switch-conversion
+    - -fno-shrink-wrap
+    - -mdisable-hardware-atomics
+    - -march=*
+    - -mabi=*

@@ -1,0 +1,40 @@
+menu "SelfWar ESP32-C6 Controller"
+
+    config SELFWAR_DEVICE_NAME
+        string "BLE Advertising Device Name"
+        default "ESP32C6_Controller"
+        help
+            GAP device name advertised over BLE. Keep "ESP32C6_Controller"
+            for compatibility with QT_bluetoothAPP.
+
+    choice SELFWAR_BLE_PROFILE
+        prompt "Active BLE GATT Service Profile"
+        default SELFWAR_BLE_PROFILE_NUS
+        help
+            Select a single active GATT service to avoid characteristic
+            selection ambiguity in mobile apps.
+
+        config SELFWAR_BLE_PROFILE_NUS
+            bool "Nordic UART Service (NUS: 6e400001-...)"
+        config SELFWAR_BLE_PROFILE_FFE0
+            bool "FFE0/FFE1 BLE Serial Service (0xFFE0 / 0xFFE1)"
+    endchoice
+
+    config SELFWAR_LEFT_SERVO_GPIO
+        int "Left DMS3003 Servo GPIO"
+        default 17
+        range 0 30
+
+    config SELFWAR_RIGHT_SERVO_GPIO
+        int "Right DMS3003 Servo GPIO"
+        default 16
+        range 0 30
+
+    config SELFWAR_VERBOSE_LOGGING
+        bool "Enable Verbose BLE RX & Control Logging"
+        default n
+        help
+            Logs incoming BLE payloads and control outputs. Keep disabled
+            during normal operation to minimize callback latency.
+
+endmenu
