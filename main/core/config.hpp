@@ -19,7 +19,7 @@ struct WheelCalibration {
 };
 
 struct MotionConfig {
-    uint32_t schema_version = 2;
+    uint32_t schema_version = 3;
     WheelCalibration left{};
     WheelCalibration right{
         .neutral_us = 1500.0f,
@@ -36,16 +36,16 @@ struct MotionConfig {
     float key_linear_speed = 1.0f;
     float key_turn_speed = 0.85f;
 
-    float max_accel_v = 6.0f;
-    float max_decel_v = 8.0f;
-    float max_jerk_v = 50.0f;
+    float max_accel_v = 40.0f;
+    float max_decel_v = 50.0f;
+    float max_jerk_v = 500.0f;
 
-    float max_accel_w = 7.0f;
-    float max_decel_w = 10.0f;
-    float max_jerk_w = 60.0f;
+    float max_accel_w = 40.0f;
+    float max_decel_w = 50.0f;
+    float max_jerk_w = 500.0f;
 
-    float estop_decel = 10.0f;
-    uint32_t command_timeout_ms = 250;
+    float estop_decel = 50.0f;
+    uint32_t command_timeout_ms = 80;
     uint32_t control_rate_hz = 200;
     uint32_t idle_cutoff_ms = 150;  // 0 = hold neutral; >0 = cut PWM after idle
     uint8_t turn_mode = 1;          // 0 = spin in place; 1 = smart arc blend
@@ -74,7 +74,7 @@ inline void sanitize_wheel(WheelCalibration& w, bool default_inverted) {
 }
 
 inline void sanitize(MotionConfig& cfg) {
-    cfg.schema_version = 2;
+    cfg.schema_version = 3;
     sanitize_wheel(cfg.left, false);
     sanitize_wheel(cfg.right, true);
 

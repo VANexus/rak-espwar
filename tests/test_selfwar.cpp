@@ -182,7 +182,7 @@ void test_vector_blending() {
     ctrl.step(t + 10, 0.005f);
     t += 20;
     ctrl.apply_command(parse_str("L"), t);
-    for (int s = 0; s < 20; ++s) {
+    for (int s = 0; s < 12; ++s) {
         t += 5;
         ctrl.step(t, 0.005f);
     }

@@ -2,10 +2,25 @@ menu "SelfWar ESP32-C6 Controller"
 
     config SELFWAR_DEVICE_NAME
         string "BLE Advertising Device Name"
-        default "ESP32C6_Controller"
+        default "Rak"
         help
-            GAP device name advertised over BLE. Keep "ESP32C6_Controller"
-            for compatibility with QT_bluetoothAPP.
+            GAP device name advertised over BLE.
+
+    config SELFWAR_BLE_ENABLE_PASSKEY
+        bool "Require BLE SMP Passkey Pairing"
+        default n
+        help
+            Enables MITM passkey pairing on GATT writes so nearby phones at a
+            competition cannot hijack the robot.
+
+    config SELFWAR_BLE_PASSKEY
+        int "Fixed BLE SMP Passkey (6 digits)"
+        depends on SELFWAR_BLE_ENABLE_PASSKEY
+        default 6631
+        range 0 999999
+        help
+            6-digit BLE passkey. Default 6631 must be entered as 006631 on
+            the phone pairing dialog.
 
     choice SELFWAR_BLE_PROFILE
         prompt "Active BLE GATT Service Profile"

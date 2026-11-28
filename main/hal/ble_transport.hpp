@@ -17,6 +17,7 @@ public:
     bool init(const char* device_name, BleCallbacks cbs);
     bool notify(std::string_view text);
     bool is_connected() const;
+    void ensure_advertising();
 };
 
 }  // namespace selfwar::hal

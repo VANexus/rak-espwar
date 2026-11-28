@@ -10,6 +10,8 @@
 #include "services/gap/ble_svc_gap.h"
 #include "services/gatt/ble_svc_gatt.h"
 
+extern "C" void ble_store_config_init(void);
+
 namespace selfwar::hal {
 
 namespace {
@@ -66,6 +68,12 @@ int gatt_access_cb(uint16_t conn_handle, uint16_t attr_handle,
     return BLE_ATT_ERR_UNLIKELY;
 }
 
+#if CONFIG_SELFWAR_BLE_ENABLE_PASSKEY
+constexpr uint16_t kRxAuthFlag = BLE_GATT_CHR_F_WRITE_AUTHEN;
+#else
+constexpr uint16_t kRxAuthFlag = 0;
+#endif
+
 #if CONFIG_SELFWAR_BLE_PROFILE_NUS
 const struct ble_gatt_chr_def kChrDefs[] = {
     {
@@ -73,7 +81,7 @@ const struct ble_gatt_chr_def kChrDefs[] = {
         .access_cb = gatt_access_cb,
         .arg = nullptr,
         .descriptors = nullptr,
-        .flags = BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_WRITE_NO_RSP,
+        .flags = static_cast<uint16_t>(BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_WRITE_NO_RSP | kRxAuthFlag),
         .min_key_size = 0,
         .val_handle = nullptr,
         .cpfd = nullptr,
@@ -97,8 +105,8 @@ const struct ble_gatt_chr_def kChrDefs[] = {
         .access_cb = gatt_access_cb,
         .arg = nullptr,
         .descriptors = nullptr,
-        .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_WRITE |
-                 BLE_GATT_CHR_F_WRITE_NO_RSP | BLE_GATT_CHR_F_NOTIFY,
+        .flags = static_cast<uint16_t>(BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_WRITE |
+                 BLE_GATT_CHR_F_WRITE_NO_RSP | BLE_GATT_CHR_F_NOTIFY | kRxAuthFlag),
         .min_key_size = 0,
         .val_handle = &g_tx_val_handle,
         .cpfd = nullptr,
@@ -126,20 +134,37 @@ int gap_event_cb(struct ble_gap_event* event, void* arg) {
             if (event->connect.status == 0) {
                 g_conn_handle = event->connect.conn_handle;
                 g_notify_enabled = false;
-                struct ble_gap_upd_params params = {
-                    .itvl_min = 12,  // 15 ms
-                    .itvl_max = 24,  // 30 ms
-                    .latency = 0,
-                    .supervision_timeout = 600,  // 6.0 s
-                    .min_ce_len = 0,
-                    .max_ce_len = 0,
-                };
-                ble_gap_update_params(g_conn_handle, &params);
                 ESP_LOGI(kTag, "BLE connected (handle=%u)", g_conn_handle);
             } else {
                 start_advertising();
             }
             return 0;
+
+        case BLE_GAP_EVENT_ENC_CHANGE:
+            ESP_LOGI(kTag, "BLE encryption status=%d", event->enc_change.status);
+            return 0;
+
+        case BLE_GAP_EVENT_PASSKEY_ACTION: {
+#if CONFIG_SELFWAR_BLE_ENABLE_PASSKEY
+            if (event->passkey.params.action == BLE_SM_IOACT_DISP) {
+                struct ble_sm_io pkey = {};
+                pkey.action = event->passkey.params.action;
+                pkey.passkey = static_cast<uint32_t>(CONFIG_SELFWAR_BLE_PASSKEY);
+                ble_sm_inject_io(event->passkey.conn_handle, &pkey);
+                ESP_LOGI(kTag, "Passkey requested -> %06lu",
+                         static_cast<unsigned long>(pkey.passkey));
+            }
+#endif
+            return 0;
+        }
+
+        case BLE_GAP_EVENT_REPEAT_PAIRING: {
+            struct ble_gap_conn_desc desc = {};
+            if (ble_gap_conn_find(event->repeat_pairing.conn_handle, &desc) == 0) {
+                ble_store_util_delete_peer(&desc.peer_id_addr);
+            }
+            return BLE_GAP_REPEAT_PAIRING_RETRY;
+        }
 
         case BLE_GAP_EVENT_DISCONNECT:
             ESP_LOGI(kTag, "BLE disconnected (reason=%d)", event->disconnect.reason);
@@ -204,7 +229,12 @@ void on_sync() {
     esp_ble_tx_power_set(ESP_BLE_PWR_TYPE_DEFAULT, ESP_PWR_LVL_P9);
     esp_ble_tx_power_set(ESP_BLE_PWR_TYPE_ADV, ESP_PWR_LVL_P9);
     start_advertising();
+#if CONFIG_SELFWAR_BLE_ENABLE_PASSKEY
+    ESP_LOGI(kTag, "BLE advertising as '%s' (+9dBm, passkey=%06d)",
+             g_device_name, CONFIG_SELFWAR_BLE_PASSKEY);
+#else
     ESP_LOGI(kTag, "BLE advertising as '%s' (+9dBm)", g_device_name);
+#endif
 }
 
 void on_reset(int reason) {
@@ -231,6 +261,15 @@ bool BleTransport::init(const char* device_name, BleCallbacks cbs) {
 
     ble_hs_cfg.sync_cb = on_sync;
     ble_hs_cfg.reset_cb = on_reset;
+#if CONFIG_SELFWAR_BLE_ENABLE_PASSKEY
+    ble_hs_cfg.sm_io_cap = BLE_SM_IO_CAP_DISP_ONLY;
+    ble_hs_cfg.sm_bonding = 1;
+    ble_hs_cfg.sm_mitm = 1;
+    ble_hs_cfg.sm_sc = 1;
+    ble_hs_cfg.sm_our_key_dist = BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
+    ble_hs_cfg.sm_their_key_dist = BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
+#endif
+    ble_store_config_init();
 
     ble_svc_gap_init();
     ble_svc_gatt_init();
@@ -264,6 +303,13 @@ bool BleTransport::notify(std::string_view text) {
 
 bool BleTransport::is_connected() const {
     return g_conn_handle != BLE_HS_CONN_HANDLE_NONE;
+}
+
+void BleTransport::ensure_advertising() {
+    if (g_conn_handle == BLE_HS_CONN_HANDLE_NONE && !ble_gap_adv_active()) {
+        ESP_LOGW(kTag, "BLE advertising stopped unexpectedly, restarting");
+        start_advertising();
+    }
 }
 
 }  // namespace selfwar::hal

@@ -6,6 +6,7 @@
 #include "core/motion_planner.hpp"
 #include "core/protocol.hpp"
 #include "esp_log.h"
+#include "esp_system.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -85,7 +86,8 @@ extern "C" void app_main(void) {
         return;
     }
 
-    ESP_LOGI(kTag, "SelfWar ESP32-C6 ready (L=GPIO%d, R=GPIO%d, rate=%lu Hz)",
+    ESP_LOGI(kTag, "SelfWar ESP32-C6 ready (reset_reason=%d, L=GPIO%d, R=GPIO%d, rate=%lu Hz)",
+             static_cast<int>(esp_reset_reason()),
              CONFIG_SELFWAR_LEFT_SERVO_GPIO,
              CONFIG_SELFWAR_RIGHT_SERVO_GPIO,
              static_cast<unsigned long>(cfg.control_rate_hz));
@@ -93,9 +95,15 @@ extern "C" void app_main(void) {
     const TickType_t period_ticks = pdMS_TO_TICKS(5);  // 200 Hz
     const float dt_s = 0.005f;
     TickType_t last_wake = xTaskGetTickCount();
+    uint32_t adv_check_ticks = 0;
 
     while (true) {
         vTaskDelayUntil(&last_wake, period_ticks);
+
+        if (++adv_check_ticks >= 400) {  // every 2s
+            adv_check_ticks = 0;
+            g_app.ble.ensure_advertising();
+        }
 
         selfwar::core::ServoOutput out{};
         taskENTER_CRITICAL(&g_app.lock);
